@@ -29,6 +29,7 @@ import {
   mapActivity,
   type ActivityObservation,
 } from '../model/activity-mapping.ts'
+import { localDayRange } from '../model/local-day.ts'
 import { selectEligible } from '../model/selectors.ts'
 import { buildHubSnapshot } from '../model/session-hub-model.ts'
 import type {
@@ -232,18 +233,37 @@ function deriveRunningIds(
   return running
 }
 
-/** Every listed row must carry a valid projection before Completed is authoritative. */
-function completionsCovered(list: SessionListState | undefined): boolean {
+/** Old, archived, and internal rows cannot contribute a completion today. */
+function needsCompletionProjection(
+  row: SessionSummary,
+  dayStart: number,
+  archived: ReadonlySet<string>,
+): boolean {
+  if (row.blank || row.origin === 'subagent' || row.origin === 'side') return false
+  if (archived.has(String(row.id))) return false
+  return row.running || row.updatedAt >= dayStart
+}
+
+/** Known facts stay authoritative; only today-relevant rows without a value block Completed. */
+function completionsCovered(
+  list: SessionListState | undefined,
+  dayStart: number,
+  archived: ReadonlySet<string>,
+): boolean {
   if (list === undefined) return false
   return list.ids.every((rawId) => {
     const row = list.byId[rawId]
-    return row !== undefined && isSessionHubCompletion(row.projectionValues?.[SESSION_HUB_COMPLETION_KEY])
+    if (row === undefined) return true
+    if (isSessionHubCompletion(row.projectionValues?.[SESSION_HUB_COMPLETION_KEY])) return true
+    return !needsCompletionProjection(row, dayStart, archived)
   })
 }
 
 function nextMissingCompletionId(
   list: SessionListState | undefined,
   attempted: ReadonlySet<SessionKey>,
+  dayStart: number,
+  archived: ReadonlySet<string>,
 ): SessionId | undefined {
   if (list === undefined) return undefined
   for (const rawId of list.ids) {
@@ -251,7 +271,8 @@ function nextMissingCompletionId(
     if (attempted.has(id)) continue
     const row = list.byId[rawId]
     if (row === undefined) continue
-    if (!isSessionHubCompletion(row.projectionValues?.[SESSION_HUB_COMPLETION_KEY])) return rawId
+    if (isSessionHubCompletion(row.projectionValues?.[SESSION_HUB_COMPLETION_KEY])) continue
+    if (needsCompletionProjection(row, dayStart, archived)) return rawId
   }
   return undefined
 }
@@ -401,7 +422,11 @@ export function createHostAdapter(deps: HostAdapterDeps): HubHostAdapter {
     })
   }
 
-  function requestMissingCompletions(sessionReady: boolean): void {
+  function requestMissingCompletions(
+    sessionReady: boolean,
+    dayStart: number,
+    archived: ReadonlySet<string>,
+  ): void {
     if (!sessionReady || displaySessionList === undefined) return
     if (completionRefreshGeneration !== generationKey) {
       completionRefreshGeneration = generationKey
@@ -409,7 +434,7 @@ export function createHostAdapter(deps: HostAdapterDeps): HubHostAdapter {
       completionRefreshAttempted.clear()
     }
     if (completionRefreshToken !== undefined) return
-    const rawId = nextMissingCompletionId(displaySessionList, completionRefreshAttempted)
+    const rawId = nextMissingCompletionId(displaySessionList, completionRefreshAttempted, dayStart, archived)
     if (rawId === undefined) return
     const token = Symbol(String(rawId))
     completionRefreshAttempted.add(String(rawId))
@@ -488,6 +513,8 @@ export function createHostAdapter(deps: HostAdapterDeps): HubHostAdapter {
     lastStatusAvailable = statusAvailable
 
     const sessions = projectRawSessions(displaySessionList, displayStatus, statusAvailable)
+    const completionDayStart = localDayRange(now()).start
+    const archivedIds = new Set((displayWorkspace?.archivedSessionIds ?? []).map(String))
     const activeSessionId = deriveActiveSessionId(displaySessionList)
     const nativePinOrder = pinnedAvailable && displayWorkspace !== undefined
       ? displayWorkspace.pinnedSessionIds.map(String)
@@ -503,13 +530,14 @@ export function createHostAdapter(deps: HostAdapterDeps): HubHostAdapter {
       activeSessionId,
       statusAvailable,
       pinnedAvailable,
-      completedAvailable: hasTrustedSessionData && completionsCovered(displaySessionList),
+      completedAvailable: hasTrustedSessionData
+        && completionsCovered(displaySessionList, completionDayStart, archivedIds),
       writeBlocked,
       pendingPinIds: [...pendingPins.keys()],
       observedAtBySession,
     })
     const candidate = stabiliseSnapshot(currentSnapshot, next)
-    requestMissingCompletions(sessionReady)
+    requestMissingCompletions(sessionReady, completionDayStart, archivedIds)
     if (sameSnapshot(currentSnapshot, candidate)) return
     currentSnapshot = candidate
     notifyListeners()

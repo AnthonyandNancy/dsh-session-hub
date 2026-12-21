@@ -86,9 +86,6 @@ test('mounts once between More and Workspaces with flat pinned rows and no proje
   expect(geometry.panelTop!).toBeGreaterThanOrEqual(geometry.moreBottom! - 1)
   expect(geometry.panelBottom!).toBeLessThanOrEqual(geometry.workspaceHeaderTop! + 1)
 
-  const tabLabels = await page.locator('.dsh-session-hub-tab').evaluateAll(
-    tabs => tabs.map(tab => tab.getAttribute('aria-label')),
-  )
   await expect.poll(async () => page.locator('.dsh-session-hub-tab').evaluateAll(tabs => tabs.map(tab => tab.getAttribute('aria-label'))))
     .toEqual(['运行中 0', '已完成 0', '置顶 3'])
   await expect(page.locator('.dsh-session-hub-panel')).toContainText('暂无运行中的会话')

@@ -390,6 +390,26 @@ test('completion projection maps null without refresh and remains available with
   })
 })
 
+test('known completions remain countable when unrelated old sessions lack the new projection', async () => {
+  const host = createFakeHost()
+  host.connect(1, '/home/a')
+  host.sessionList.set(sessionList([
+    summary('done', {
+      updatedAt: 500,
+      projectionValues: { sessionHubCompletion: { completedAt: DAY.start + 100 } },
+    }),
+    summary('legacy', { updatedAt: -1_000_000_000_000 }),
+  ]))
+  host.workspaceList.set(workspaceSnapshot())
+  await withAdapter(host, async (adapter) => {
+    await new Promise<void>(resolve => { setImmediate(resolve) })
+    const snapshot = adapter.getSnapshot()
+    assert.equal(snapshot.completedAvailable, true)
+    assert.deepEqual(selectHubView(snapshot, DAY).completed.map(row => row.id), ['done'])
+    assert.deepEqual(host.calls.refreshProjections, [])
+  })
+})
+
 test('missing or malformed completion triggers one bounded refresh and becomes available after projection arrives', async () => {
   const host = createFakeHost()
   host.connect(1, '/home/a')

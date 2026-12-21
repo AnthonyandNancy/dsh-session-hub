@@ -39,7 +39,10 @@ function statusPresentation(
   t: SessionHubTranslate,
 ): { readonly state: StateDotState; readonly label: string } {
   if (completedView && session.completedAt !== undefined) {
-    return { state: 'done', label: t('status.completed') }
+    return {
+      state: session.unread ? 'done' : 'idle',
+      label: t('status.completed'),
+    }
   }
   if (session.activity === 'waiting') {
     switch (session.pendingKind) {
@@ -57,7 +60,10 @@ function statusPresentation(
     return { state: 'ongoing', label: t('status.running') }
   }
   if (session.completedAt !== undefined) {
-    return { state: 'done', label: t('status.completed') }
+    return {
+      state: session.unread ? 'done' : 'idle',
+      label: t('status.completed'),
+    }
   }
   if (session.failed) {
     return { state: 'error', label: t('status.failed') }
