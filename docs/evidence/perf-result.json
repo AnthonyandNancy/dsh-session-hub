@@ -1,0 +1,56 @@
+{
+  "hostVersion": "0.3.0-rc.3",
+  "runtime": "DSH Web (isolated DSH_HOME)",
+  "platform": "win32",
+  "osRelease": "10.0.26100",
+  "cpu": "13th Gen Intel(R) Core(TM) i5-13400",
+  "totalMemoryGb": 31.8,
+  "dataset": {
+    "workspaces": 100,
+    "sessions": 1000,
+    "pinned": 100,
+    "running": 0
+  },
+  "initialReadyMs": 16331,
+  "tabSwitchSamplesMs": [
+    8.3,
+    31.9,
+    34.1,
+    32.4,
+    34.1,
+    32.3,
+    33.6,
+    32.6,
+    33.7,
+    33.9,
+    32.7,
+    33.2,
+    34.3,
+    33.1,
+    33,
+    33.7,
+    33.1,
+    33.7,
+    32.6,
+    33.5
+  ],
+  "tabSwitchP95Ms": 34.1,
+  "listScroll": {
+    "scrollHeight": 3200,
+    "clientHeight": 128,
+    "wheelDeltaPx": 180,
+    "sidebarScrollTopUnchanged": true
+  },
+  "snapshotToUi": {
+    "status": "BLOCKED",
+    "reason": "100 simultaneously running live agents are not available in the isolated Web fixture",
+    "p95Ms": null
+  },
+  "lifecycle": {
+    "cycles": 30,
+    "hosts": 1,
+    "panels": 1,
+    "styles": 1,
+    "nextSlot": "sidebar.workspaces"
+  }
+}

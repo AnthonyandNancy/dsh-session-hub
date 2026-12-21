@@ -1,0 +1,80 @@
+{
+  "name": "dsh-session-hub",
+  "version": "0.1.0",
+  "description": "DSH sidebar plugin: flat running and pinned session hub",
+  "type": "module",
+  "main": "lib/index.js",
+  "exports": {
+    ".": "./lib/index.js",
+    "./client": "./lib/client.js",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib",
+    "cordis.patch.yml",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=20",
+    "dsh": ">0.3.0"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-api-session-controller",
+        "@deepseek-ai/dsh-api-workspace-controller",
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-client-ui-layout",
+        "@deepseek-ai/dsh-client-ui-renderer",
+        "@deepseek-ai/dsh-client-ui-session",
+        "@deepseek-ai/dsh-client-ui-sidebar",
+        "@deepseek-ai/dsh-client-ui-workspace"
+      ]
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json && tsdown --env.DSH_BUILD_FACE host && tsdown --env.DSH_BUILD_FACE client",
+    "build:host": "tsc -p tsconfig.build.json && tsdown --env.DSH_BUILD_FACE host",
+    "build:client": "tsc -p tsconfig.build.json && tsdown --env.DSH_BUILD_FACE client",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "oxlint src tests",
+    "test:unit": "node --test tests/unit/*.test.ts",
+    "test:integration": "node --test tests/integration/*.test.ts",
+    "test": "pnpm run test:unit && pnpm run test:integration",
+    "test:e2e": "pnpm build && playwright test",
+    "pack:check": "npm pack --dry-run"
+  },
+  "devDependencies": {
+    "@deepseek-ai/cordis": "4.2.1",
+    "@deepseek-ai/dsh-api-session-controller": "0.3.0-rc.3",
+    "@deepseek-ai/dsh-api-workspace-controller": "0.3.0-rc.3",
+    "@deepseek-ai/dsh-client-connection": "0.3.0-rc.3",
+    "@deepseek-ai/dsh-client-locale": "0.3.0-rc.3",
+    "@deepseek-ai/dsh-client-store": "0.3.0-rc.3",
+    "@deepseek-ai/dsh-client-ui-layout": "0.3.0-rc.3",
+    "@deepseek-ai/dsh-client-ui-primitives": "0.3.0-rc.3",
+    "@deepseek-ai/dsh-client-ui-renderer": "0.3.0-rc.3",
+    "@deepseek-ai/dsh-client-ui-session": "0.3.0-rc.3",
+    "@deepseek-ai/dsh-client-ui-session-status": "0.3.0-rc.3",
+    "@deepseek-ai/dsh-client-ui-sidebar": "0.3.0-rc.3",
+    "@deepseek-ai/dsh-client-ui-slots": "0.3.0-rc.3",
+    "@deepseek-ai/dsh-client-ui-workspace": "0.3.0-rc.3",
+    "@deepseek-ai/dsh-session": "0.3.0-rc.3",
+    "@deepseek-ai/dsh-typert-protocol": "0.3.0-rc.3",
+    "@playwright/test": "^1.66.1",
+    "@types/jsdom": "^30.0.0",
+    "@types/node": "^24.19.5",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "jsdom": "^30.1.3",
+    "oxlint": "^1.98.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "tsdown": "0.22.2",
+    "typescript": "6.0.3"
+  }
+}

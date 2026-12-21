@@ -1,0 +1,40 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Build outputs and generated package artifacts
+lib/
+dist/
+*.tgz
+*.tsbuildinfo
+*.tsbuildinfo.*
+
+# Test, coverage, and tool caches
+test-results/
+playwright-report/
+blob-report/
+playwright/.cache/
+coverage/
+.nyc_output/
+.oxlintcache
+.eslintcache
+.vite/
+.cache/
+
+# Logs
+*.log
+pnpm-debug.log*
+npm-debug.log*
+
+# Local environment and secrets
+.env
+.env.*
+!.env.example
+*.local
+
+# OS and editor files
+.DS_Store
+Thumbs.db
+Desktop.ini
+.idea/
+.vscode/
