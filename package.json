@@ -16,7 +16,7 @@
   ],
   "engines": {
     "node": ">=20",
-    "dsh": ">0.3.0"
+    "dsh": ">=0.3.0-rc.3"
   },
   "dsh": {
     "bundle": {
@@ -64,6 +64,7 @@
     "@deepseek-ai/dsh-client-ui-slots": "0.3.0-rc.3",
     "@deepseek-ai/dsh-client-ui-workspace": "0.3.0-rc.3",
     "@deepseek-ai/dsh-session": "0.3.0-rc.3",
+    "@deepseek-ai/dsh-session-projection": "0.3.0-rc.3",
     "@deepseek-ai/dsh-typert-protocol": "0.3.0-rc.3",
     "@playwright/test": "^1.66.1",
     "@types/jsdom": "^30.0.0",
@@ -76,5 +77,8 @@
     "react-dom": "19.3.1",
     "tsdown": "0.22.2",
     "typescript": "6.0.3"
+  },
+  "dependencies": {
+    "zod": "4.6.6"
   }
 }

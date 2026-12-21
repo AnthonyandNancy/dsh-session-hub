@@ -187,6 +187,11 @@ test('source audit has no polling, history retention, external fetch, or raw HTM
   for (const file of files) {
     const text = readFileSync(file, 'utf8')
     for (const [name, pattern] of forbidden) {
+      if (name === 'timeout timer' && file.endsWith('SessionHubPanel.tsx')) {
+        // The only timeout allowed in production is the single local-midnight boundary.
+        assert.equal(text.split('setTimeout(').length - 1, 1, `one midnight timer expected in ${file}`)
+        continue
+      }
       assert.equal(pattern.test(text), false, `${name} found in ${file}`)
     }
   }

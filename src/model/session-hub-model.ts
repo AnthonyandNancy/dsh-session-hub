@@ -25,6 +25,7 @@ export function buildHubSnapshot(input: BuildHubSnapshotInput): HubSnapshot {
     })
     const archivedRow = archived.has(raw.id)
     const activityObservedAt = input.observedAtBySession?.get(raw.id)
+    const completedAt = raw.completion?.completedAt
     const row: HubSession = {
       id: raw.id,
       title: raw.title?.trim() ?? '',
@@ -38,6 +39,7 @@ export function buildHubSnapshot(input: BuildHubSnapshotInput): HubSnapshot {
       failed: input.statusAvailable && raw.failed === true,
       ...(mapped.pendingKind === undefined ? {} : { pendingKind: mapped.pendingKind }),
       ...(activityObservedAt === undefined ? {} : { activityObservedAt }),
+      ...(typeof completedAt === 'number' ? { completedAt } : {}),
     }
     sessions.push(row)
   }
@@ -50,6 +52,7 @@ export function buildHubSnapshot(input: BuildHubSnapshotInput): HubSnapshot {
     activeSessionId: input.activeSessionId,
     statusAvailable: input.statusAvailable,
     pinnedAvailable: input.pinnedAvailable,
+    completedAvailable: input.completedAvailable,
     writeBlocked: input.writeBlocked,
     pendingPinIds: [...new Set(input.pendingPinIds ?? [])],
   }

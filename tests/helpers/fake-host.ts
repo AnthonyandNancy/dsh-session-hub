@@ -114,9 +114,11 @@ export interface FakeHost {
     pinSession: string[]
     unpinSession: string[]
     refresh: number
+    refreshProjections: string[]
   }
   readonly diagnostics: string[]
   setRefreshImpl(impl: () => Promise<void>): void
+  setRefreshProjectionsImpl(impl: (id: SessionId) => Promise<void>): void
   setPinImpl(impl: (id: SessionId) => Promise<void>): void
   setUnpinImpl(impl: (id: SessionId) => Promise<void>): void
   setOpenImpl(impl: (target: SessionTarget) => void): void
@@ -148,20 +150,26 @@ export function createFakeHost(): FakeHost {
     pinSession: [],
     unpinSession: [],
     refresh: 0,
+    refreshProjections: [],
   }
   const diagnostics: string[] = []
   const diagnosticReporter = createDiagnosticReporter(line => { diagnostics.push(line) })
 
   let refreshImpl: () => Promise<void> = () => Promise.resolve()
+  let refreshProjectionsImpl: (id: SessionId) => Promise<void> = () => Promise.resolve()
   let pinImpl: (id: SessionId) => Promise<void> = () => Promise.resolve()
   let unpinImpl: (id: SessionId) => Promise<void> = () => Promise.resolve()
   let openImpl: (target: SessionTarget) => void = () => {}
 
-  const sessions: Pick<ISessions, 'list' | 'refresh'> = {
+  const sessions: Pick<ISessions, 'list' | 'refresh' | 'refreshProjections'> = {
     list: sessionListStore,
     refresh: () => {
       calls.refresh += 1
       return refreshImpl()
+    },
+    refreshProjections: (id) => {
+      calls.refreshProjections.push(String(id))
+      return refreshProjectionsImpl(id)
     },
   }
   const workspaces: Pick<IWorkspaces, 'list'> = { list: workspaceListStore }
@@ -202,6 +210,7 @@ export function createFakeHost(): FakeHost {
     calls,
     diagnostics,
     setRefreshImpl(impl) { refreshImpl = impl },
+    setRefreshProjectionsImpl(impl) { refreshProjectionsImpl = impl },
     setPinImpl(impl) { pinImpl = impl },
     setUnpinImpl(impl) { unpinImpl = impl },
     setOpenImpl(impl) { openImpl = impl },

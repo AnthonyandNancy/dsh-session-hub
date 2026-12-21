@@ -29,7 +29,7 @@ function isPreferenceState(value: unknown): value is PreferenceState {
   const record = value as Record<string, unknown>
   if (Object.keys(record).length !== 2) return false
   if (record.schemaVersion !== 1) return false
-  return record.activeTab === 'running' || record.activeTab === 'pinned'
+  return record.activeTab === 'running' || record.activeTab === 'completed' || record.activeTab === 'pinned'
 }
 
 function resolveEnvironment(env: PreferenceEnvironment | undefined): {
@@ -101,7 +101,7 @@ export function createPreferenceStore(env?: PreferenceEnvironment): PreferenceSt
       return () => { listeners.delete(listener) }
     },
     setActiveTab(tab: TabKey): void {
-      if (tab !== 'running' && tab !== 'pinned') return
+      if (tab !== 'running' && tab !== 'completed' && tab !== 'pinned') return
       if (state.activeTab === tab) return
       state = { schemaVersion: 1, activeTab: tab }
       if (canPersist) {

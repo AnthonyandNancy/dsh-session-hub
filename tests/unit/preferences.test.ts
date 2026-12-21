@@ -48,6 +48,16 @@ test('defaults to running and round-trips only the minimal preference object', (
   unsubscribe()
 })
 
+test('accepts and round-trips the completed tab while keeping the minimal stored shape', () => {
+  const fake = memoryStorage()
+  const store = createPreferenceStore({ storage: fake.storage, origin: 'https://localhost:1234' })
+  store.setActiveTab('completed')
+  assert.deepEqual(store.getSnapshot(), { schemaVersion: 1, activeTab: 'completed' })
+  assert.deepEqual(JSON.parse(fake.value() ?? 'null'), { schemaVersion: 1, activeTab: 'completed' })
+  const restored = createPreferenceStore({ storage: fake.storage, origin: 'https://localhost:1234' })
+  assert.deepEqual(restored.getSnapshot(), { schemaVersion: 1, activeTab: 'completed' })
+})
+
 test('restores a valid stored preference', () => {
   const fake = memoryStorage(JSON.stringify({ schemaVersion: 1, activeTab: 'pinned' }))
   const store = createPreferenceStore({ storage: fake.storage, origin: 'https://localhost:1234' })

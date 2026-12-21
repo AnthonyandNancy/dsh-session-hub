@@ -89,12 +89,17 @@ test('mounts once between More and Workspaces with flat pinned rows and no proje
   const tabLabels = await page.locator('.dsh-session-hub-tab').evaluateAll(
     tabs => tabs.map(tab => tab.getAttribute('aria-label')),
   )
-  expect(tabLabels).toEqual(['运行中 0', '置顶 3'])
+  await expect.poll(async () => page.locator('.dsh-session-hub-tab').evaluateAll(tabs => tabs.map(tab => tab.getAttribute('aria-label'))))
+    .toEqual(['运行中 0', '已完成 0', '置顶 3'])
   await expect(page.locator('.dsh-session-hub-panel')).toContainText('暂无运行中的会话')
   await page.screenshot({ path: join(EVIDENCE_DIR, 'e2e-running-empty.png') })
 
   await page.locator('.dsh-session-hub-tab').nth(1).click()
-  await expect(page.locator('.dsh-session-hub-tab').nth(1)).toHaveAttribute('aria-label', '置顶 3')
+  await expect(page.locator('.dsh-session-hub-tab').nth(1)).toHaveAttribute('aria-label', '已完成 0')
+  await expect(page.locator('.dsh-session-hub-panel')).toContainText('今天暂无已完成的会话')
+
+  await page.locator('.dsh-session-hub-tab').nth(2).click()
+  await expect(page.locator('.dsh-session-hub-tab').nth(2)).toHaveAttribute('aria-label', '置顶 3')
   await expect.poll(async () => (await panelRows(page)).map(row => row.id))
     .toEqual([S4, S2, S5])
   const rows = await panelRows(page)
@@ -114,15 +119,24 @@ test('mounts once between More and Workspaces with flat pinned rows and no proje
 test('supports keyboard tabs, title tooltip, wheel isolation, dark narrow layout, and collapse restore', async ({ page }) => {
   const errors = await openHub(page)
   const runningTab = page.locator('.dsh-session-hub-tab').first()
-  const pinnedTab = page.locator('.dsh-session-hub-tab').nth(1)
+  const completedTab = page.locator('.dsh-session-hub-tab').nth(1)
+  const pinnedTab = page.locator('.dsh-session-hub-tab').nth(2)
 
   await runningTab.focus()
+  await page.keyboard.press('ArrowRight')
+  await expect(completedTab).toHaveAttribute('aria-selected', 'true')
+  await expect(completedTab).toBeFocused()
   await page.keyboard.press('ArrowRight')
   await expect(pinnedTab).toHaveAttribute('aria-selected', 'true')
   await expect(pinnedTab).toBeFocused()
   await page.keyboard.press('ArrowLeft')
+  await expect(completedTab).toHaveAttribute('aria-selected', 'true')
+  await page.keyboard.press('Home')
   await expect(runningTab).toHaveAttribute('aria-selected', 'true')
   await expect(runningTab).toBeFocused()
+  await page.keyboard.press('End')
+  await expect(pinnedTab).toHaveAttribute('aria-selected', 'true')
+  await expect(pinnedTab).toBeFocused()
 
   await pinnedTab.click()
   const firstPrimary = page.locator('.dsh-session-hub-panel [data-session-id]').first().locator('[data-session-hub-primary]')
@@ -212,7 +226,7 @@ test('renders English locale copy and empty state', async ({ browser }) => {
     await expect(page.locator('.dsh-session-hub-panel')).toHaveAttribute('aria-label', 'Session hub')
     await expect(page.locator('.dsh-session-hub-tabs')).toHaveAttribute('aria-label', 'Session categories')
     await expect(page.locator('.dsh-session-hub-tab').first()).toHaveAttribute('aria-label', 'Running 0')
-    await expect(page.locator('.dsh-session-hub-tab').nth(1)).toHaveAttribute('aria-label', 'Pinned 3')
+    await expect(page.locator('.dsh-session-hub-tab').nth(2)).toHaveAttribute('aria-label', 'Pinned 3')
     await expect(page.locator('.dsh-session-hub-panel')).toContainText('No running sessions')
     await page.screenshot({ path: join(EVIDENCE_DIR, 'e2e-english-light.png') })
     expect(unexpectedErrors(errors)).toEqual([])
@@ -223,7 +237,7 @@ test('renders English locale copy and empty state', async ({ browser }) => {
 
 test('opens by id, unpins through the host command, and restores the selected tab', async ({ page }) => {
   const errors = await openHub(page)
-  await page.locator('.dsh-session-hub-tab').nth(1).click()
+  await page.locator('.dsh-session-hub-tab').nth(2).click()
   const firstRow = page.locator('.dsh-session-hub-panel [data-session-id]').first()
   await expect(firstRow).toHaveAttribute('data-session-id', S4)
   await firstRow.locator('[data-session-hub-primary]').click()
@@ -233,7 +247,7 @@ test('opens by id, unpins through the host command, and restores the selected ta
   await page.waitForTimeout(800)
 
   await firstRow.locator('[data-session-hub-pin]').click()
-  await expect(page.locator('.dsh-session-hub-tab').nth(1)).toHaveAttribute('aria-label', '置顶 2')
+  await expect(page.locator('.dsh-session-hub-tab').nth(2)).toHaveAttribute('aria-label', '置顶 2')
   await expect.poll(() => readPinnedState(host.workspaceFile).includes(S4)).toBe(false)
   await expect.poll(async () => (await panelRows(page)).map(row => row.id)).toEqual([S2, S5])
   await page.waitForTimeout(800)
@@ -241,8 +255,8 @@ test('opens by id, unpins through the host command, and restores the selected ta
 
   await page.reload({ waitUntil: 'domcontentloaded' })
   await dismissDialogsAndWaitForHub(page)
-  await expect(page.locator('.dsh-session-hub-tab').nth(1)).toHaveAttribute('aria-selected', 'true')
-  await expect(page.locator('.dsh-session-hub-tab').nth(1)).toHaveAttribute('aria-label', '置顶 2')
+  await expect(page.locator('.dsh-session-hub-tab').nth(2)).toHaveAttribute('aria-selected', 'true')
+  await expect(page.locator('.dsh-session-hub-tab').nth(2)).toHaveAttribute('aria-label', '置顶 2')
   expect((await panelRows(page)).map(row => row.id)).toEqual([S2, S5])
   const raw = await page.evaluate(() => localStorage.getItem('dsh.session-hub.preferences.v1'))
   expect(raw).not.toBeNull()
@@ -252,7 +266,7 @@ test('opens by id, unpins through the host command, and restores the selected ta
 
 test('reflects native pin actions in global pinned order', async ({ page }) => {
   const errors = await openHub(page)
-  await expect(page.locator('.dsh-session-hub-tab').nth(1)).toHaveAttribute('aria-label', '置顶 2')
+  await expect(page.locator('.dsh-session-hub-tab').nth(2)).toHaveAttribute('aria-label', '置顶 2')
   const nativeRow = page.locator(`[data-slot="sidebar.workspaces"] [data-row-key="session:${S1}"]`)
   if (await nativeRow.count() === 0) {
     await page.locator('[data-slot="sidebar.workspaces"]').getByText('Alpha Project', { exact: true }).first().click()
@@ -260,8 +274,8 @@ test('reflects native pin actions in global pinned order', async ({ page }) => {
   await expect(nativeRow).toHaveCount(1)
   await nativeRow.hover()
   await nativeRow.locator('button[aria-label="置顶会话"]').click()
-  await expect(page.locator('.dsh-session-hub-tab').nth(1)).toHaveAttribute('aria-label', '置顶 3')
-  await page.locator('.dsh-session-hub-tab').nth(1).click()
+  await expect(page.locator('.dsh-session-hub-tab').nth(2)).toHaveAttribute('aria-label', '置顶 3')
+  await page.locator('.dsh-session-hub-tab').nth(2).click()
   await expect.poll(async () => (await panelRows(page)).map(row => row.id)).toEqual([S1, S2, S5])
   expect((await panelRows(page)).map(row => row.title)).toEqual([
     LONG_TITLE,
@@ -322,7 +336,7 @@ test('adds a genuinely running session, keeps overlap while switching sessions, 
 
   // Pin the running session: it must remain in Running and also appear in Pinned.
   await page.locator('.dsh-session-hub-panel [data-session-id]').first().locator('[data-session-hub-pin]').click()
-  await expect(page.locator('.dsh-session-hub-tab').nth(1)).toHaveAttribute('aria-label', '置顶 4')
+  await expect(page.locator('.dsh-session-hub-tab').nth(2)).toHaveAttribute('aria-label', '置顶 4')
   await expect(page.locator('.dsh-session-hub-tab').first()).toHaveAttribute('aria-label', '运行中 1')
   await expect.poll(() => readPinnedState(host.workspaceFile)[0]).toBe(runningId)
 
@@ -343,8 +357,14 @@ test('adds a genuinely running session, keeps overlap while switching sessions, 
   await expect(page.locator('.dsh-session-hub-tab').first()).toHaveAttribute('aria-label', '运行中 0', { timeout: 30000 })
   await expect(page.locator('.dsh-session-hub-panel [data-session-id]')).toHaveCount(0)
   await expect(page.locator('.dsh-session-hub-panel')).toContainText('暂无运行中的会话')
+  await expect(page.locator('.dsh-session-hub-tab').nth(1)).toHaveAttribute('aria-label', '已完成 1', { timeout: 15000 })
   await page.locator('.dsh-session-hub-tab').nth(1).click()
+  await expect.poll(async () => (await panelRows(page)).map(row => ({ id: row.id, status: row.status })))
+    .toEqual([{ id: runningId, status: '已完成' }])
+  expect((await panelRows(page))[0]?.title).toBeTruthy()
+  await page.locator('.dsh-session-hub-tab').nth(2).click()
   await expect.poll(async () => (await panelRows(page)).map(row => row.id)).toEqual([runningId, S1, S2, S5])
+  await expect(page.locator('.dsh-session-hub-tab').nth(1)).toHaveAttribute('aria-label', '已完成 1')
   await page.waitForTimeout(300)
   await page.screenshot({ path: join(EVIDENCE_DIR, 'e2e-pinned-overlap.png') })
   expect(unexpectedErrors(errors)).toEqual([])
@@ -352,7 +372,7 @@ test('adds a genuinely running session, keeps overlap while switching sessions, 
 
 test('recovers focus to the next row and the pinned tab while emptying pinned sessions', async ({ page }) => {
   const errors = await openHub(page)
-  const pinnedTab = page.locator('.dsh-session-hub-tab').nth(1)
+  const pinnedTab = page.locator('.dsh-session-hub-tab').nth(2)
   const initialLabel = await pinnedTab.getAttribute('aria-label') ?? ''
   const initialCount = Number(initialLabel.replace(/\D/g, ''))
   expect(initialCount).toBeGreaterThanOrEqual(1)

@@ -1,7 +1,8 @@
 /** Pure session-level model types for the Session Hub projection. */
+import type { SessionHubCompletion } from '../completion-contract.ts'
 
 export type SessionKey = string
-export type TabKey = 'running' | 'pinned'
+export type TabKey = 'running' | 'completed' | 'pinned'
 export type Activity = 'active' | 'waiting' | 'inactive' | 'unknown'
 export type Readiness = 'loading' | 'ready' | 'stale' | 'error'
 
@@ -20,6 +21,8 @@ export interface HubSession {
   readonly pendingKind?: string
   /** Generation-local observation time used only for stable Running ordering. */
   readonly activityObservedAt?: number
+  /** Latest normally completed turn recorded by the Host; independent of activity. */
+  readonly completedAt?: number
   readonly pinned: boolean
   readonly archived: boolean
   readonly accessible: boolean
@@ -37,6 +40,7 @@ export interface HubSnapshot {
   readonly activeSessionId: SessionKey | null
   readonly statusAvailable: boolean
   readonly pinnedAvailable: boolean
+  readonly completedAvailable: boolean
   readonly writeBlocked: boolean
   readonly pendingPinIds: readonly SessionKey[]
 }
@@ -44,8 +48,10 @@ export interface HubSnapshot {
 export interface HubView {
   readonly running: readonly HubSession[]
   readonly pinned: readonly HubSession[]
+  readonly completed: readonly HubSession[]
   readonly runningAvailable: boolean
   readonly pinnedAvailable: boolean
+  readonly completedAvailable: boolean
   readonly activeSessionId: SessionKey | null
 }
 
@@ -57,6 +63,7 @@ export interface RawSessionInput {
   readonly id: SessionKey
   readonly title?: string | undefined
   readonly origin?: string | undefined
+  readonly completion?: SessionHubCompletion | undefined
   readonly blank: boolean
   readonly statusRunning?: boolean | undefined
   readonly pendingInteraction?: PendingInteractionLike | undefined
@@ -75,6 +82,7 @@ export interface BuildHubSnapshotInput {
   readonly activeSessionId: SessionKey | null
   readonly statusAvailable: boolean
   readonly pinnedAvailable: boolean
+  readonly completedAvailable: boolean
   readonly writeBlocked: boolean
   readonly pendingPinIds?: readonly SessionKey[] | undefined
   readonly observedAtBySession?: ReadonlyMap<SessionKey, number> | undefined

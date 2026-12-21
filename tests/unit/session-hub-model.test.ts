@@ -10,6 +10,7 @@ const base = {
   activeSessionId: null,
   statusAvailable: true,
   pinnedAvailable: true,
+  completedAvailable: true,
   writeBlocked: false,
 }
 
@@ -108,4 +109,23 @@ test('buildHubSnapshot deduplicates session and pending pin ids', () => {
   })
   assert.equal(snapshot.sessions.length, 1)
   assert.deepEqual(snapshot.pendingPinIds, ['s', 'other'])
+})
+
+
+test('buildHubSnapshot keeps only numeric completion times and preserves them without status', () => {
+  const snapshot = buildHubSnapshot({
+    ...base,
+    statusAvailable: false,
+    completedAvailable: true,
+    sessions: [
+      { id: 'done', origin: 'user', blank: false, completion: { completedAt: 500 } },
+      { id: 'empty', origin: 'user', blank: false, completion: { completedAt: null } },
+      { id: 'missing', origin: 'user', blank: false },
+    ],
+  })
+  assert.equal(snapshot.sessions[0]?.completedAt, 500)
+  assert.equal(snapshot.sessions[0]?.activity, 'unknown')
+  assert.equal(Object.hasOwn(snapshot.sessions[1] ?? {}, 'completedAt'), false)
+  assert.equal(Object.hasOwn(snapshot.sessions[2] ?? {}, 'completedAt'), false)
+  assert.equal(snapshot.completedAvailable, true)
 })

@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createHostAdapter, HubCommandError, type HubHostAdapter } from '../../src/adapters/host-adapter.ts'
+import { localDayRange } from '../../src/model/local-day.ts'
 import { selectHubView } from '../../src/model/selectors.ts'
 import {
   createFakeHost,
@@ -14,12 +15,15 @@ import {
   type FakeHost,
 } from '../helpers/fake-host.ts'
 
+const DAY = localDayRange(new Date(2026, 11, 21, 12).getTime())
+const EMPTY_COMPLETION = { sessionHubCompletion: { completedAt: null } }
+
 function readyHost(overrides: Partial<Parameters<FakeHost['workspaceList']['set']>[0]> = {}): FakeHost {
   const host = createFakeHost()
   host.connect(1, '/home/a')
   host.sessionList.set(sessionList([
-    summary('s1', { title: 'Alpha', running: true }),
-    summary('s2', { title: 'Beta' }),
+    summary('s1', { title: 'Alpha', running: true, projectionValues: EMPTY_COMPLETION }),
+    summary('s2', { title: 'Beta', projectionValues: EMPTY_COMPLETION }),
   ]))
   host.workspaceList.set(workspaceSnapshot(overrides))
   host.status.set(new Map([
@@ -51,7 +55,7 @@ test('initial projection becomes ready and exposes running/pinned overlap', asyn
     assert.equal(snapshot.writeBlocked, false)
     assert.equal(snapshot.statusAvailable, true)
     assert.equal(snapshot.pinnedAvailable, true)
-    const view = selectHubView(snapshot)
+    const view = selectHubView(snapshot, DAY)
     assert.deepEqual(view.running.map(row => row.id), ['s1'])
     assert.deepEqual(view.pinned.map(row => row.id), ['s2', 's1'])
   })
@@ -81,18 +85,18 @@ test('optional status source attaches and detaches without blocking pinned rows'
   await withAdapter(host, async adapter => {
     await flushMicrotasks()
     assert.equal(adapter.getSnapshot().statusAvailable, false)
-    assert.deepEqual(selectHubView(adapter.getSnapshot()).running, [])
-    assert.deepEqual(selectHubView(adapter.getSnapshot()).pinned.map(row => row.id), ['s2'])
+    assert.deepEqual(selectHubView(adapter.getSnapshot(), DAY).running, [])
+    assert.deepEqual(selectHubView(adapter.getSnapshot(), DAY).pinned.map(row => row.id), ['s2'])
 
     const detach = adapter.attachStatusSource(host.status)
     await flushMicrotasks()
     assert.equal(adapter.getSnapshot().statusAvailable, true)
-    assert.deepEqual(selectHubView(adapter.getSnapshot()).running.map(row => row.id), ['s1'])
+    assert.deepEqual(selectHubView(adapter.getSnapshot(), DAY).running.map(row => row.id), ['s1'])
 
     detach()
     await flushMicrotasks()
     assert.equal(adapter.getSnapshot().statusAvailable, false)
-    assert.deepEqual(selectHubView(adapter.getSnapshot()).running, [])
+    assert.deepEqual(selectHubView(adapter.getSnapshot(), DAY).running, [])
     assert.equal(host.status.listenerCount, 0)
   })
 })
@@ -110,7 +114,7 @@ test('pending interaction marks waiting and contributes to running', async () =>
     assert.ok(row)
     assert.equal(row.activity, 'waiting')
     assert.equal(row.pendingKind, 'approval')
-    assert.deepEqual(selectHubView(adapter.getSnapshot()).running.map(item => item.id), ['s1'])
+    assert.deepEqual(selectHubView(adapter.getSnapshot(), DAY).running.map(item => item.id), ['s1'])
   })
 })
 
@@ -129,7 +133,7 @@ test('archive and rename increments update projection without workspace fields',
     await flushMicrotasks()
     const snapshot = adapter.getSnapshot()
     assert.equal(snapshot.sessions.find(row => row.id === 's1')?.archived, true)
-    const view = selectHubView(snapshot)
+    const view = selectHubView(snapshot, DAY)
     assert.deepEqual(view.running, [])
     assert.deepEqual(view.pinned.map(row => row.id), ['s2'])
     assert.equal(view.pinned[0]?.title, 'Beta renamed')
@@ -306,7 +310,7 @@ test('workspace terminal error disables pinned only and blocks writes', async ()
   await withAdapter(host, async adapter => {
     adapter.attachStatusSource(host.status)
     await flushMicrotasks()
-    const view = selectHubView(adapter.getSnapshot())
+    const view = selectHubView(adapter.getSnapshot(), DAY)
     assert.equal(view.pinnedAvailable, false)
     assert.deepEqual(view.pinned, [])
     assert.deepEqual(view.running.map(row => row.id), ['s1'])
@@ -328,16 +332,16 @@ test('snapshot reference is stable when host updates do not change derived data'
     const unsubscribe = adapter.subscribe(() => { notifications += 1 })
 
     host.sessionList.set(sessionList([
-      summary('s1', { title: 'Alpha', running: true, updatedAt: 999 }),
-      summary('s2', { title: 'Beta', updatedAt: 999 }),
+      summary('s1', { title: 'Alpha', running: true, updatedAt: 999, projectionValues: EMPTY_COMPLETION }),
+      summary('s2', { title: 'Beta', updatedAt: 999, projectionValues: EMPTY_COMPLETION }),
     ]))
     await flushMicrotasks()
     assert.equal(adapter.getSnapshot(), initial)
     assert.equal(notifications, 0)
 
     host.sessionList.set(sessionList([
-      summary('s1', { title: 'Alpha renamed', running: true }),
-      summary('s2', { title: 'Beta' }),
+      summary('s1', { title: 'Alpha renamed', running: true, projectionValues: EMPTY_COMPLETION }),
+      summary('s2', { title: 'Beta', projectionValues: EMPTY_COMPLETION }),
     ]))
     await flushMicrotasks()
     assert.notEqual(adapter.getSnapshot(), initial)
@@ -363,4 +367,136 @@ test('dispose removes all source subscriptions and suppresses notifications', as
   host.sessionList.set(sessionList([summary('changed')]))
   await flushMicrotasks()
   assert.equal(notifications, 0)
+})
+
+test('completion projection maps null without refresh and remains available without status source', async () => {
+  const host = createFakeHost()
+  host.connect(1, '/home/a')
+  host.sessionList.set(sessionList([
+    summary('done', { projectionValues: { sessionHubCompletion: { completedAt: DAY.start + 100 } } }),
+    summary('idle', { projectionValues: EMPTY_COMPLETION }),
+  ]))
+  host.workspaceList.set(workspaceSnapshot())
+  await withAdapter(host, async (adapter) => {
+    await flushMicrotasks()
+    const snapshot = adapter.getSnapshot()
+    assert.equal(snapshot.completedAvailable, true)
+    assert.equal(snapshot.statusAvailable, false)
+    assert.equal(snapshot.sessions.find(row => row.id === 'done')?.completedAt, DAY.start + 100)
+    assert.equal(Object.hasOwn(snapshot.sessions.find(row => row.id === 'idle') ?? {}, 'completedAt'), false)
+    const view = selectHubView(snapshot, DAY)
+    assert.deepEqual(view.completed.map(row => row.id), ['done'])
+    assert.deepEqual(host.calls.refreshProjections, [])
+  })
+})
+
+test('missing or malformed completion triggers one bounded refresh and becomes available after projection arrives', async () => {
+  const host = createFakeHost()
+  host.connect(1, '/home/a')
+  host.sessionList.set(sessionList([summary('cold')]))
+  host.workspaceList.set(workspaceSnapshot())
+  let release!: () => void
+  host.setRefreshProjectionsImpl(async (rawId) => {
+    await new Promise<void>((resolve) => { release = resolve })
+    host.sessionList.set(sessionList([
+      summary(String(rawId), { projectionValues: { sessionHubCompletion: { completedAt: DAY.start + 321 } } }),
+    ]))
+  })
+  await withAdapter(host, async (adapter) => {
+    await new Promise<void>(resolve => { setImmediate(resolve) })
+    assert.deepEqual(host.calls.refreshProjections, ['cold'])
+    assert.equal(adapter.getSnapshot().completedAvailable, false)
+    assert.deepEqual(selectHubView(adapter.getSnapshot(), DAY).completed, [])
+    release()
+    await new Promise<void>(resolve => { setImmediate(resolve) })
+    assert.deepEqual(host.calls.refreshProjections, ['cold'])
+    assert.equal(adapter.getSnapshot().completedAvailable, true)
+    assert.deepEqual(selectHubView(adapter.getSnapshot(), DAY).completed.map(row => row.id), ['cold'])
+  })
+
+  const invalid = createFakeHost()
+  invalid.connect(1, '/home/a')
+  invalid.sessionList.set(sessionList([
+    summary('bad', { projectionValues: { sessionHubCompletion: { completedAt: -1 } } }),
+  ]))
+  invalid.workspaceList.set(workspaceSnapshot())
+  await withAdapter(invalid, async (adapter) => {
+    await new Promise<void>(resolve => { setImmediate(resolve) })
+    await new Promise<void>(resolve => { setImmediate(resolve) })
+    assert.deepEqual(invalid.calls.refreshProjections, ['bad'])
+    assert.equal(adapter.getSnapshot().completedAvailable, false)
+  })
+})
+
+test('completed history overlaps running and pinned, updates in place, and follows archive eligibility', async () => {
+  const firstAt = DAY.start + 100
+  const secondAt = DAY.start + 200
+  const newestAt = DAY.end - 1
+  const host = createFakeHost()
+  host.connect(1, '/home/a')
+  const rows = (s1At: number, s1Title = 'First') => [
+    summary('s1', {
+      title: s1Title,
+      running: true,
+      projectionValues: { sessionHubCompletion: { completedAt: s1At } },
+    }),
+    summary('s2', { projectionValues: { sessionHubCompletion: { completedAt: secondAt } } }),
+  ]
+  host.sessionList.set(sessionList(rows(firstAt)))
+  host.workspaceList.set(workspaceSnapshot({ pinnedSessionIds: [sid('s1')] }))
+  host.status.set(new Map([
+    [sid('s1'), statusRow('s1', { running: true })],
+    [sid('s2'), statusRow('s2')],
+  ]))
+  await withAdapter(host, async (adapter) => {
+    adapter.attachStatusSource(host.status)
+    await flushMicrotasks()
+    let view = selectHubView(adapter.getSnapshot(), DAY)
+    assert.deepEqual(view.running.map(row => row.id), ['s1'])
+    assert.deepEqual(view.completed.map(row => row.id), ['s2', 's1'])
+    assert.deepEqual(view.pinned.map(row => row.id), ['s1'])
+    assert.equal(adapter.getSnapshot().sessions.find(row => row.id === 's1')?.activity, 'active')
+
+    const before = adapter.getSnapshot().sessions.find(row => row.id === 's2')
+    host.sessionList.set(sessionList(rows(firstAt)))
+    await flushMicrotasks()
+    assert.equal(adapter.getSnapshot().sessions.find(row => row.id === 's2'), before)
+
+    host.sessionList.set(sessionList(rows(newestAt, 'First renamed')))
+    await flushMicrotasks()
+    view = selectHubView(adapter.getSnapshot(), DAY)
+    assert.deepEqual(view.completed.map(row => row.id), ['s1', 's2'])
+    assert.equal(view.completed[0]?.completedAt, newestAt)
+    assert.equal(view.completed[0]?.title, 'First renamed')
+
+    host.workspaceList.set(workspaceSnapshot({ pinnedSessionIds: [sid('s1')], archivedSessionIds: [sid('s1')] }))
+    await flushMicrotasks()
+    view = selectHubView(adapter.getSnapshot(), DAY)
+    assert.deepEqual(view.completed.map(row => row.id), ['s2'])
+    assert.deepEqual(view.pinned, [])
+    assert.deepEqual(view.running, [])
+  })
+})
+
+test('completion refresh failures do not notify or retry within a generation, and a new generation retries', async () => {
+  const host = createFakeHost()
+  host.connect(1, '/home/a')
+  host.sessionList.set(sessionList([summary('cold')]))
+  host.workspaceList.set(workspaceSnapshot())
+  host.setRefreshProjectionsImpl(() => Promise.reject(new Error('private')))
+  await withAdapter(host, async (adapter) => {
+    await new Promise<void>(resolve => { setImmediate(resolve) })
+    let notifications = 0
+    const unsubscribe = adapter.subscribe(() => { notifications += 1 })
+    await new Promise<void>(resolve => { setImmediate(resolve) })
+    assert.deepEqual(host.calls.refreshProjections, ['cold'])
+    assert.equal(notifications, 0)
+    assert.equal(adapter.getSnapshot().completedAvailable, false)
+    assert.deepEqual(host.diagnostics, [])
+    host.setRefreshImpl(() => Promise.resolve())
+    host.connect(2, '/home/a')
+    await new Promise<void>(resolve => { setImmediate(resolve) })
+    assert.deepEqual(host.calls.refreshProjections, ['cold', 'cold'])
+    unsubscribe()
+  })
 })

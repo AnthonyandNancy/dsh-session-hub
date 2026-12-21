@@ -17,6 +17,7 @@ export interface SessionListProps {
   readonly rows: readonly HubSession[]
   readonly selectedId: string | null
   readonly statusAvailable: boolean
+  readonly completedView: boolean
   readonly writeBlocked: boolean
   readonly pendingPinIds: readonly string[]
   readonly fallbackFocusId: string
@@ -31,6 +32,7 @@ export function SessionList({
   rows,
   selectedId,
   statusAvailable,
+  completedView,
   writeBlocked,
   pendingPinIds,
   fallbackFocusId,
@@ -198,6 +200,7 @@ export function SessionList({
           session={session}
           selected={selectedId !== null && session.id === selectedId}
           statusAvailable={statusAvailable}
+          completedView={completedView}
           pending={pendingPins.has(session.id)}
           writeBlocked={writeBlocked}
           t={t}

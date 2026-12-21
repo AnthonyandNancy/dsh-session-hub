@@ -1,4 +1,4 @@
-/** Tablist for the Running and Pinned session views. */
+/** Tablist for the Running, Completed, and Pinned session views. */
 
 import { useRef, type KeyboardEvent, type ReactNode } from 'react'
 import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
@@ -8,17 +8,25 @@ import type { TabKey } from '../model/types.ts'
 export interface SessionTabsProps {
   readonly activeTab: TabKey
   readonly runningCount: number | null
+  readonly completedCount: number | null
   readonly pinnedCount: number | null
   readonly idPrefix: string
   readonly onSelect: (tab: TabKey) => void
   readonly t: PropsLocale<typeof NS>['t']
 }
 
-const TAB_ORDER: readonly TabKey[] = ['running', 'pinned']
+export const TAB_ORDER: readonly TabKey[] = ['running', 'completed', 'pinned']
+
+const TAB_LABEL: Record<TabKey, 'tab.running' | 'tab.completed' | 'tab.pinned'> = {
+  running: 'tab.running',
+  completed: 'tab.completed',
+  pinned: 'tab.pinned',
+}
 
 export function SessionTabs({
   activeTab,
   runningCount,
+  completedCount,
   pinnedCount,
   idPrefix,
   onSelect,
@@ -26,6 +34,7 @@ export function SessionTabs({
 }: SessionTabsProps): ReactNode {
   const buttons = useRef<Record<TabKey, HTMLButtonElement | null>>({
     running: null,
+    completed: null,
     pinned: null,
   })
 
@@ -36,16 +45,19 @@ export function SessionTabs({
 
   const onKeyDown = (event: KeyboardEvent<HTMLButtonElement>, tab: TabKey): void => {
     let next: TabKey | undefined
+    const index = TAB_ORDER.indexOf(tab)
     switch (event.key) {
       case 'ArrowRight':
+        next = TAB_ORDER[(index + 1) % TAB_ORDER.length]
+        break
       case 'ArrowLeft':
-        next = tab === 'running' ? 'pinned' : 'running'
+        next = TAB_ORDER[(index - 1 + TAB_ORDER.length) % TAB_ORDER.length]
         break
       case 'Home':
-        next = 'running'
+        next = TAB_ORDER[0]
         break
       case 'End':
-        next = 'pinned'
+        next = TAB_ORDER[TAB_ORDER.length - 1]
         break
       default:
         return
@@ -58,8 +70,10 @@ export function SessionTabs({
   return (
     <div className="dsh-session-hub-tabs" role="tablist" aria-label={t('tablist.aria')}>
       {TAB_ORDER.map((tab) => {
-        const label = t(tab === 'running' ? 'tab.running' : 'tab.pinned')
-        const count = tab === 'running' ? runningCount : pinnedCount
+        const label = t(TAB_LABEL[tab])
+        const count = tab === 'running'
+          ? runningCount
+          : tab === 'completed' ? completedCount : pinnedCount
         const countText = count === null ? '—' : String(count)
         return (
           <button

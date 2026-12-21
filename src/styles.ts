@@ -43,7 +43,6 @@ export const STYLESHEET_TEXT = `
   align-items: center;
   gap: 6px;
   min-width: 0;
-  max-width: 50%;
   cursor: pointer;
   white-space: nowrap;
 }

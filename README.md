@@ -1,6 +1,6 @@
 # dsh-session-hub
 
-独立客户端插件（包清单声明 `engines.dsh: >0.3.0`）：在 DSH 侧栏「更多」下方、原生「工作区」标题上方增加一个纯会话的双 Tab 收纳面板。
+独立客户端插件（包清单声明 `engines.dsh: >=0.3.0-rc.3`）：在 DSH 侧栏「更多」下方、原生「工作区」标题上方增加一个纯会话的双 Tab 收纳面板。
 
 - **运行中**：汇总 Host 中可访问、可导航、非内部、未归档且处于运行/等待状态的普通会话，跨工作区、不受侧栏展开或当前选中影响。
 - **置顶**：仅展示原生全局置顶集合与合格会话的交集，严格跟随 Host `pinnedSessionIds` 的最近置顶优先顺序。
@@ -9,7 +9,7 @@
 
 ## 环境要求
 
-- DSH 版本 `>0.3.0`（`package.json` 的 `engines.dsh` 声明为 `>0.3.0`）；本仓库实现与自动化验收基于 `0.3.0-rc.3` 的宿主 API 契约，其他版本未逐一实测。
+- DSH 版本 `>=0.3.0-rc.3`（`package.json` 的 `engines.dsh` 声明为 `>=0.3.0-rc.3`）；本仓库实现与自动化验收基于 `0.3.0-rc.3` 的宿主 API 契约，其他版本未逐一实测。
 - 浏览器端共享模块由宿主提供：React/ReactDOM `19.3.1`、`@deepseek-ai/dsh-client-ui-primitives/client`。插件不携带第二份 React。
 - 构建/测试需要 Node.js（已验证 Node `24.19.0`；宿主包声明的 `^24.22.3 || >=26.13.1` 会产生 engine warning，但本次 Web 实测可运行）与 pnpm `10.x`。
 
@@ -34,7 +34,7 @@ pnpm pack --pack-destination dist
 强烈建议先在临时隔离的 `DSH_HOME` 或专用测试 Profile 中验证，不要直接改动日常 Profile。
 
 ```bash
-# 示例：初始化隔离 Web Profile（需使用满足 engines.dsh: >0.3.0 的 DSH CLI）
+# 示例：初始化隔离 Web Profile（需使用满足 engines.dsh: >=0.3.0-rc.3 的 DSH CLI）
 export DSH_HOME=/path/to/isolated-dsh-home
 dsh web --help
 dsh plugin --profile web add /absolute/path/to/dsh-session-hub-0.1.0.tgz

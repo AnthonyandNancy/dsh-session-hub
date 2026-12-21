@@ -19,6 +19,11 @@ import type { SessionId } from '@deepseek-ai/dsh-session'
 import type {} from '@deepseek-ai/dsh-client-ui-session/client'
 import type { DiagnosticReporter } from '../diagnostics.ts'
 import {
+  SESSION_HUB_COMPLETION_KEY,
+  isSessionHubCompletion,
+  type SessionHubCompletion,
+} from '../completion-contract.ts'
+import {
   advanceActivityObservation,
   createActivityObservation,
   mapActivity,
@@ -36,7 +41,7 @@ import type {
 } from '../model/types.ts'
 
 export interface HostAdapterDeps {
-  readonly sessions: Pick<ISessions, 'list' | 'refresh'>
+  readonly sessions: Pick<ISessions, 'list' | 'refresh' | 'refreshProjections'>
   readonly workspaces: Pick<IWorkspaces, 'list'>
   readonly connection: Pick<ConnectionHandle, 'state' | 'generation'>
   readonly commands: Pick<UiWorkspace, 'openSession' | 'pinSession' | 'unpinSession'>
@@ -77,6 +82,7 @@ const EMPTY_SNAPSHOT: HubSnapshot = {
   activeSessionId: null,
   statusAvailable: false,
   pinnedAvailable: false,
+  completedAvailable: false,
   writeBlocked: true,
   pendingPinIds: [],
 }
@@ -100,6 +106,7 @@ function sameSession(left: HubSession, right: HubSession): boolean {
     && left.activity === right.activity
     && left.pendingKind === right.pendingKind
     && left.activityObservedAt === right.activityObservedAt
+    && left.completedAt === right.completedAt
     && left.pinned === right.pinned
     && left.archived === right.archived
     && left.accessible === right.accessible
@@ -117,6 +124,7 @@ function sameSnapshot(left: HubSnapshot, right: HubSnapshot): boolean {
     && left.activeSessionId === right.activeSessionId
     && left.statusAvailable === right.statusAvailable
     && left.pinnedAvailable === right.pinnedAvailable
+    && left.completedAvailable === right.completedAvailable
     && left.writeBlocked === right.writeBlocked
     && stringArraysEqual(left.pendingPinIds, right.pendingPinIds)
 }
@@ -146,6 +154,7 @@ function stabiliseSnapshot(previous: HubSnapshot, next: HubSnapshot): HubSnapsho
     activeSessionId: next.activeSessionId,
     statusAvailable: next.statusAvailable,
     pinnedAvailable: next.pinnedAvailable,
+    completedAvailable: next.completedAvailable,
     writeBlocked: next.writeBlocked,
     pendingPinIds,
   }
@@ -184,11 +193,16 @@ function projectRawSessions(
     const row = list.byId[rawId]
     if (row === undefined) continue
     const current = statusAvailable ? status?.get(rawId) : undefined
+    const projectedCompletion = row.projectionValues?.[SESSION_HUB_COMPLETION_KEY]
+    const completion: SessionHubCompletion | undefined = isSessionHubCompletion(projectedCompletion)
+      ? projectedCompletion
+      : undefined
     const pendingInteraction: PendingInteractionLike | undefined = current?.pendingInteraction
     sessions.push({
       id: String(rawId),
       title: row.title,
       origin: row.origin,
+      ...(completion === undefined ? {} : { completion }),
       blank: row.blank,
       statusRunning: current?.running,
       pendingInteraction,
@@ -218,6 +232,30 @@ function deriveRunningIds(
   return running
 }
 
+/** Every listed row must carry a valid projection before Completed is authoritative. */
+function completionsCovered(list: SessionListState | undefined): boolean {
+  if (list === undefined) return false
+  return list.ids.every((rawId) => {
+    const row = list.byId[rawId]
+    return row !== undefined && isSessionHubCompletion(row.projectionValues?.[SESSION_HUB_COMPLETION_KEY])
+  })
+}
+
+function nextMissingCompletionId(
+  list: SessionListState | undefined,
+  attempted: ReadonlySet<SessionKey>,
+): SessionId | undefined {
+  if (list === undefined) return undefined
+  for (const rawId of list.ids) {
+    const id = String(rawId)
+    if (attempted.has(id)) continue
+    const row = list.byId[rawId]
+    if (row === undefined) continue
+    if (!isSessionHubCompletion(row.projectionValues?.[SESSION_HUB_COMPLETION_KEY])) return rawId
+  }
+  return undefined
+}
+
 /**
  * Create the Host adapter over the target DSH 0.3.0 client services.
  */
@@ -241,6 +279,9 @@ export function createHostAdapter(deps: HostAdapterDeps): HubHostAdapter {
   let statusToken: symbol | undefined
   let observation: ActivityObservation = createActivityObservation('none')
   let lastStatusAvailable = false
+  let completionRefreshGeneration: string | undefined
+  let completionRefreshToken: symbol | undefined
+  const completionRefreshAttempted = new Set<SessionKey>()
 
   let activeGenerationId: number | undefined
   let domain: string | undefined
@@ -360,6 +401,31 @@ export function createHostAdapter(deps: HostAdapterDeps): HubHostAdapter {
     })
   }
 
+  function requestMissingCompletions(sessionReady: boolean): void {
+    if (!sessionReady || displaySessionList === undefined) return
+    if (completionRefreshGeneration !== generationKey) {
+      completionRefreshGeneration = generationKey
+      completionRefreshToken = undefined
+      completionRefreshAttempted.clear()
+    }
+    if (completionRefreshToken !== undefined) return
+    const rawId = nextMissingCompletionId(displaySessionList, completionRefreshAttempted)
+    if (rawId === undefined) return
+    const token = Symbol(String(rawId))
+    completionRefreshAttempted.add(String(rawId))
+    completionRefreshToken = token
+    void Promise.resolve()
+      .then(() => deps.sessions.refreshProjections(rawId))
+      .catch(() => {
+        // Availability stays false; do not log session data or retry within this generation.
+      })
+      .finally(() => {
+        if (disposed || completionRefreshToken !== token) return
+        completionRefreshToken = undefined
+        scheduleRecompute()
+      })
+  }
+
   function recomputeNow(): void {
     if (disposed) return
 
@@ -437,11 +503,13 @@ export function createHostAdapter(deps: HostAdapterDeps): HubHostAdapter {
       activeSessionId,
       statusAvailable,
       pinnedAvailable,
+      completedAvailable: hasTrustedSessionData && completionsCovered(displaySessionList),
       writeBlocked,
       pendingPinIds: [...pendingPins.keys()],
       observedAtBySession,
     })
     const candidate = stabiliseSnapshot(currentSnapshot, next)
+    requestMissingCompletions(sessionReady)
     if (sameSnapshot(currentSnapshot, candidate)) return
     currentSnapshot = candidate
     notifyListeners()
@@ -525,6 +593,8 @@ export function createHostAdapter(deps: HostAdapterDeps): HubHostAdapter {
     statusUnsubscribe = undefined
     statusSource = undefined
     statusToken = undefined
+    completionRefreshToken = undefined
+    completionRefreshAttempted.clear()
     pendingPins.clear()
     listeners.clear()
     generationEpoch += 1

@@ -39,9 +39,9 @@ test('measures large pinned dataset, tab switching, and 30 collapse/restore cycl
   expect(host.sessionCount).toBe(1000)
   expect(host.pinnedIds).toHaveLength(100)
   await expect(page.locator('.dsh-session-hub-tab').first()).toHaveAttribute('aria-label', '运行中 0')
-  await expect(page.locator('.dsh-session-hub-tab').nth(1)).toHaveAttribute('aria-label', '置顶 100')
-  await page.locator('.dsh-session-hub-tab').nth(1).click()
-  await expect(page.locator('.dsh-session-hub-tab').nth(1)).toHaveAttribute('aria-label', '置顶 100')
+  await expect(page.locator('.dsh-session-hub-tab').nth(2)).toHaveAttribute('aria-label', '置顶 100')
+  await page.locator('.dsh-session-hub-tab').nth(2).click()
+  await expect(page.locator('.dsh-session-hub-tab').nth(2)).toHaveAttribute('aria-label', '置顶 100')
   await expect(page.locator('.dsh-session-hub-panel [data-session-id]')).toHaveCount(100)
 
   const listMetrics = await page.locator('.dsh-session-hub-list').evaluate(list => {
@@ -78,11 +78,12 @@ test('measures large pinned dataset, tab switching, and 30 collapse/restore cycl
   const tabSamples = await page.evaluate(async () => {
     const tabs = [...document.querySelectorAll<HTMLButtonElement>('.dsh-session-hub-tab')]
     const running = tabs[0]
-    const pinned = tabs[1]
-    if (running === undefined || pinned === undefined) return []
+    const completed = tabs[1]
+    const pinned = tabs[2]
+    if (running === undefined || completed === undefined || pinned === undefined) return []
     const samples: number[] = []
     for (let index = 0; index < 20; index += 1) {
-      const target = index % 2 === 0 ? running : pinned
+      const target = index % 3 === 0 ? running : index % 3 === 1 ? completed : pinned
       const start = performance.now()
       target.click()
       await new Promise<void>(resolveFrame => {
@@ -98,7 +99,7 @@ test('measures large pinned dataset, tab switching, and 30 collapse/restore cycl
   const tabSwitchP95Ms = percentile(tabSamples, 95)
 
   // Restore pinned tab selected, then perform 30 collapse/restore cycles.
-  await page.locator('.dsh-session-hub-tab').nth(1).click()
+  await page.locator('.dsh-session-hub-tab').nth(2).click()
   for (let cycle = 0; cycle < 30; cycle += 1) {
     const toggle = page.locator('[data-sidebar-toggle]').first()
     await expect(page.locator('[data-sidebar-animating]')).toHaveCount(0)

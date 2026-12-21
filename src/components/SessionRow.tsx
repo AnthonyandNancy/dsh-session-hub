@@ -22,6 +22,7 @@ export interface SessionRowProps {
   readonly session: HubSession
   readonly selected: boolean
   readonly statusAvailable: boolean
+  readonly completedView: boolean
   readonly pending: boolean
   readonly writeBlocked: boolean
   readonly t: SessionHubTranslate
@@ -34,8 +35,12 @@ export interface SessionRowProps {
 function statusPresentation(
   session: HubSession,
   statusAvailable: boolean,
+  completedView: boolean,
   t: SessionHubTranslate,
 ): { readonly state: StateDotState; readonly label: string } {
+  if (completedView && session.completedAt !== undefined) {
+    return { state: 'done', label: t('status.completed') }
+  }
   if (session.activity === 'waiting') {
     switch (session.pendingKind) {
       case 'approval':
@@ -50,6 +55,9 @@ function statusPresentation(
   }
   if (session.activity === 'active') {
     return { state: 'ongoing', label: t('status.running') }
+  }
+  if (session.completedAt !== undefined) {
+    return { state: 'done', label: t('status.completed') }
   }
   if (session.failed) {
     return { state: 'error', label: t('status.failed') }
@@ -70,6 +78,7 @@ export function SessionRow({
   session,
   selected,
   statusAvailable,
+  completedView,
   pending,
   writeBlocked,
   t,
@@ -84,7 +93,7 @@ export function SessionRow({
   const pinAllowed = session.pinned ? canUnpin : canPin
   const pinLabel = session.pinned ? t('action.unpin') : t('action.pin')
   const displayTitle = session.title !== '' ? session.title : t('session.untitled')
-  const status = statusPresentation(session, statusAvailable, t)
+  const status = statusPresentation(session, statusAvailable, completedView, t)
   const setRowRef = useCallback(
     (element: HTMLLIElement | null): void => { registerRow(session.id, element) },
     [registerRow, session.id],

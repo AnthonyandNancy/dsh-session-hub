@@ -1,4 +1,4 @@
-/** Two-tab, flat Session Hub panel. */
+/** Three-tab, flat Session Hub panel. */
 
 import {
   useEffect,
@@ -14,12 +14,13 @@ import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 import type {} from '@deepseek-ai/dsh-client-ui-session/client'
 import { HubCommandError, type HubHostAdapter } from '../adapters/host-adapter.ts'
 import { NS } from '../locale.ts'
+import { localDayRange, type LocalDayRange } from '../model/local-day.ts'
 import { selectHubView } from '../model/selectors.ts'
 import type { TabKey } from '../model/types.ts'
 import type { PreferenceStore } from '../preferences.ts'
 import { PanelState } from './PanelState.tsx'
 import { SessionList } from './SessionList.tsx'
-import { SessionTabs } from './SessionTabs.tsx'
+import { SessionTabs, TAB_ORDER } from './SessionTabs.tsx'
 
 type SessionHubTranslate = PropsLocale<typeof NS>['t']
 
@@ -39,6 +40,39 @@ const ERROR_KEYS: Record<CommandError, 'error.openFailed' | 'error.pinFailed' | 
   unpin: 'error.unpinFailed',
 }
 
+const MAX_TIMER_DELAY = 2_147_483_647
+
+function useLocalDay(): LocalDayRange {
+  const [day, setDay] = useState<LocalDayRange>(() => localDayRange(Date.now()))
+
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const sync = (): void => {
+      if (timer !== undefined) clearTimeout(timer)
+      const now = Date.now()
+      const next = localDayRange(now)
+      setDay(previous => (
+        previous.start === next.start && previous.end === next.end ? previous : next
+      ))
+      const delay = Math.min(Math.max(0, next.end - now), MAX_TIMER_DELAY)
+      timer = setTimeout(sync, delay)
+    }
+    const onVisibility = (): void => {
+      if (document.visibilityState === 'visible') sync()
+    }
+    sync()
+    document.addEventListener('visibilitychange', onVisibility)
+    window.addEventListener('focus', sync)
+    return () => {
+      if (timer !== undefined) clearTimeout(timer)
+      document.removeEventListener('visibilitychange', onVisibility)
+      window.removeEventListener('focus', sync)
+    }
+  }, [])
+
+  return day
+}
+
 export function SessionHubPanel({
   adapter,
   preferences,
@@ -48,7 +82,8 @@ export function SessionHubPanel({
 }: SessionHubPanelProps): ReactNode {
   const snapshot = useSyncExternalStore(adapter.subscribe, adapter.getSnapshot)
   const preference = useSyncExternalStore(preferences.subscribe, preferences.getSnapshot)
-  const view = useMemo(() => selectHubView(snapshot), [snapshot])
+  const day = useLocalDay()
+  const view = useMemo(() => selectHubView(snapshot, day), [snapshot, day])
   const conversationVisible = usePanelInfo(info => info.activePanelId === null)
   const [commandError, setCommandError] = useState<CommandError | null>(null)
   const mountedRef = useRef(true)
@@ -61,6 +96,9 @@ export function SessionHubPanel({
   const runningCount = !view.runningAvailable
     ? null
     : (view.running.length === 0 && countsUnknown ? null : view.running.length)
+  const completedCount = !view.completedAvailable
+    ? null
+    : (view.completed.length === 0 && countsUnknown ? null : view.completed.length)
   const pinnedCount = !view.pinnedAvailable
     ? null
     : (view.pinned.length === 0 && countsUnknown ? null : view.pinned.length)
@@ -90,7 +128,9 @@ export function SessionHubPanel({
   }
 
   const renderContent = (tab: TabKey): ReactNode => {
-    const rows = tab === 'running' ? view.running : view.pinned
+    const rows = tab === 'running'
+      ? view.running
+      : tab === 'completed' ? view.completed : view.pinned
     if (snapshot.readiness === 'loading' && rows.length === 0) {
       return <PanelState kind="loading" text={t('state.loading')} />
     }
@@ -105,6 +145,7 @@ export function SessionHubPanel({
             rows={view.running}
             selectedId={conversationVisible ? view.activeSessionId : null}
             statusAvailable={snapshot.statusAvailable}
+            completedView={false}
             writeBlocked={snapshot.writeBlocked}
             pendingPinIds={snapshot.pendingPinIds}
             fallbackFocusId={tabId('running')}
@@ -122,6 +163,34 @@ export function SessionHubPanel({
       return <PanelState kind="empty" text={t('empty.running')} />
     }
 
+    if (tab === 'completed') {
+      if (!view.completedAvailable) {
+        return <PanelState kind="unavailable" text={t('state.completedUnavailable')} />
+      }
+      if (view.completed.length > 0) {
+        return (
+          <SessionList
+            rows={view.completed}
+            selectedId={conversationVisible ? view.activeSessionId : null}
+            statusAvailable={snapshot.statusAvailable}
+            completedView
+            writeBlocked={snapshot.writeBlocked}
+            pendingPinIds={snapshot.pendingPinIds}
+            fallbackFocusId={tabId('completed')}
+            listLabel={t('list.completed.aria')}
+            t={t}
+            useSessionAccess={useSessionAccess}
+            onOpen={openSession}
+            onSetPinned={setPinned}
+          />
+        )
+      }
+      if (snapshot.readiness === 'error') {
+        return <PanelState kind="error" text={t('state.error')} />
+      }
+      return <PanelState kind="empty" text={t('empty.completed')} />
+    }
+
     if (!view.pinnedAvailable) {
       return <PanelState kind="unavailable" text={t('state.pinnedUnavailable')} />
     }
@@ -131,6 +200,7 @@ export function SessionHubPanel({
           rows={view.pinned}
           selectedId={conversationVisible ? view.activeSessionId : null}
           statusAvailable={snapshot.statusAvailable}
+          completedView={false}
           writeBlocked={snapshot.writeBlocked}
           pendingPinIds={snapshot.pendingPinIds}
           fallbackFocusId={tabId('pinned')}
@@ -153,6 +223,7 @@ export function SessionHubPanel({
       <SessionTabs
         activeTab={activeTab}
         runningCount={runningCount}
+        completedCount={completedCount}
         pinnedCount={pinnedCount}
         idPrefix={idPrefix}
         onSelect={(tab) => { preferences.setActiveTab(tab) }}
@@ -166,7 +237,7 @@ export function SessionHubPanel({
           {t(ERROR_KEYS[commandError])}
         </div>
       ) : null}
-      {(['running', 'pinned'] as const).map(tab => (
+      {TAB_ORDER.map(tab => (
         <div
           key={tab}
           id={panelId(tab)}
